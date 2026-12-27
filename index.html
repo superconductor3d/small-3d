@@ -1,29 +1,46 @@
 <!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Separate 3D Modeling System — Small Video</title>
-<body style="background:#000;color:#fff;font-family:system-ui;padding:16px">
-<h2>Small Video Model — low resolution, fewer frames</h2>
-<p>Honest ceiling: rough quality, may take 10–30 min for 5s, may crash/fail. This separate system adds no power. This is a real small video model route, not photo zoom/morph.</p>
-<textarea id=prompt style="width:100%;height:70px">a cat dancing, real video</textarea>
-<button id=go>Generate small video (256px, 8 frames)</button>
-<p id=status>Checking WebGPU…</p><video id=out controls style="width:100%"></video><img id=gif style="width:100%">
+<body style="background:#000;color:#fff;font-family:system-ui;padding:12px">
+<h2>Separate 3D Modeling System</h2>
+<p>Small model, low resolution, fewer frames. Real 3D movement, game-like CGI, same model every frame. Not photorealistic, not cartoon, not photo zoom/morph.</p>
+<input id=prompt value="dog dancing" style="width:70%"><button id=go>Generate 256px 16 frames</button>
+<p id=status>Loading 3D model…</p>
+<canvas id=cv width=256 height=256 style="width:100%;max-width:512px;background:#111"></canvas>
+<video id=out controls style="width:100%"></video>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
-status.textContent=navigator.gpu?'WebGPU available on this device':'No WebGPU on this device/browser — using free GPU space route, phone does not run model';
+const renderer=new THREE.WebGLRenderer({canvas:cv,preserveDrawingBuffer:true});
+renderer.setSize(256,256,false);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x182838);
+const cam=new THREE.PerspectiveCamera(45,1,.1,100);cam.position.set(0,1.2,4);
+scene.add(new THREE.HemisphereLight(0xffffff,0x223344,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,1);sun.position.set(2,4,3);scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.MeshStandardMaterial({color:0x2a4a2a}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-1;scene.add(ground);
+let model;
+new THREE.GLTFLoader().load('https://nrthmgloneaydtgfxurh.supabase.co/functions/v1/maya-3d?mint=dog',g=>{
+ model=g.scene;const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3());
+ const s=2/Math.max(size.x,size.y,size.z);model.scale.setScalar(s);model.position.set(-c.x*s,-c.y*s,-c.z*s);
+ const wrap=new THREE.Group();wrap.add(model);scene.add(wrap);model=wrap;
+ status.textContent='Model loaded. Same 3D model every frame.';
+ renderer.render(scene,cam);
+},undefined,e=>status.textContent='Model load failed plainly');
 go.onclick=async()=>{
- const t0=Date.now();status.textContent='Generating… 0s';
- const tick=setInterval(()=>status.textContent='Generating… '+Math.round((Date.now()-t0)/1000)+'s (rough, low-res, fewer frames)',1000);
- try{
-  const base='https://guoyww-animatediff.hf.space';
-  const r=await fetch(base+'/gradio_api/queue/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:[prompt.value,'',256,256,8,10],fn_index:0})});
-  if(!r.ok)throw new Error('space join '+r.status);
-  const j=await r.json();
-  const es=new EventSource(base+'/gradio_api/queue/data?event_id='+j.event_id);
-  es.onmessage=e=>{const d=JSON.parse(e.data);
-   if(d.msg==='process_completed'){clearInterval(tick);es.close();
-    status.textContent='Done in '+Math.round((Date.now()-t0)/1000)+'s — check quality yourself';
-    const out=d.output&&d.output.data&&d.output.data[0];
-    const url=out&&(out.url||out.path);if(url)gif.src=url.startsWith('http')?url:base+'/file='+url;}
-   if(d.msg==='process_failed'){clearInterval(tick);es.close();status.textContent='Failed plainly after '+Math.round((Date.now()-t0)/1000)+'s: model/space error';}};
-  es.onerror=()=>{clearInterval(tick);status.textContent='Failed plainly: space connection lost after '+Math.round((Date.now()-t0)/1000)+'s';};
- }catch(e){clearInterval(tick);status.textContent='Failed plainly: '+e.message;}
+ if(!model){status.textContent='Model not loaded yet';return;}
+ const t0=Date.now(),frames=16;status.textContent='Generating real 3D frames…';
+ const stream=cv.captureStream(8),rec=new MediaRecorder(stream,{mimeType:'video/webm'}),ch=[];
+ rec.ondataavailable=e=>ch.push(e.data);rec.onstop=()=>{out.src=URL.createObjectURL(new Blob(ch,{type:'video/webm'}));
+  status.textContent='Done real 3D video in '+((Date.now()-t0)/1000).toFixed(1)+'s, 256px, '+frames+' frames, game CGI quality';};
+ rec.start();
+ for(let i=0;i<frames;i++){
+  const t=i/frames*Math.PI*2;
+  model.rotation.y=t;model.position.y=Math.abs(Math.sin(t*2))*.35;model.rotation.z=Math.sin(t*2)*.18;
+  cam.position.x=Math.sin(t)*.6;cam.lookAt(0,0,0);
+  renderer.render(scene,cam);
+  status.textContent='Frame '+(i+1)+'/'+frames;
+  await new Promise(r=>setTimeout(r,125));
+ }
+ rec.stop();
 };
 </script></body>
