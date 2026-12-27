@@ -5,27 +5,29 @@
 <p>No 3D. Not VoiceForge. Same seed, reference lock from first frame, tiny pose change each frame, sorted timeline. Honest: same person every frame is the test — if face changes, it failed. No zoom/morph.</p>
 <textarea id=prompt style="width:100%;height:60px">same Black woman, Chicago, smiling, waving hello, photorealistic</textarea>
 <button id=go>Generate 8 frames low-res</button><button id=exp>Export Video</button>
-<p id=status>Ready</p><canvas id=cv width=256 height=256 style="width:100%;max-width:512px;background:#111"></canvas>
+<p id=stat>Ready</p><canvas id=cv width=256 height=256 style="width:100%;max-width:512px;background:#111"></canvas>
 <div id=strip style="display:none"></div><video id=out controls style="width:100%"></video>
 <script>
+const stat=document.getElementById('stat'),cv=document.getElementById('cv'),strip=document.getElementById('strip'),prompt=document.getElementById('prompt'),go=document.getElementById('go'),exp=document.getElementById('exp'),out=document.getElementById('out');
+const ctx=cv.getContext('2d');ctx.fillStyle='#222';ctx.fillRect(0,0,256,256);ctx.fillStyle='#fff';ctx.font='16px system-ui';ctx.fillText('Tap Generate',80,128);
 const seed=localStorage.getItem('memSeed')||(localStorage.setItem('memSeed','424242'),'424242');
 let frames=[];
 go.onclick=async()=>{
  frames=[];strip.innerHTML='';const t0=Date.now();
  for(let i=0;i<8;i++){
-  status.textContent='Frame '+(i+1)+'/8 same seed '+seed+' reference lock…';
+  stat.textContent='Frame '+(i+1)+'/8 same seed '+seed+' reference lock…';
   try{
    const p=prompt.value+', same exact person same face same hair same clothes same background, pose step '+(i+1)+' of 8, tiny movement only';
    const r=await fetch('https://maya-image.superconductor3dllc.workers.dev/?prompt='+encodeURIComponent(p)+'&seed='+seed);
    if(!r.ok)throw new Error(r.status);
    const img=new Image();img.src=URL.createObjectURL(await r.blob());await img.decode();
-   frames.push(img);cv.getContext('2d').drawImage(img,0,0,256,256);
+   frames.push(img);ctx.drawImage(img,0,0,256,256);
    const th=document.createElement('img');th.src=img.src;th.style.height='80px';th.title='Frame '+(i+1);strip.appendChild(th);
    localStorage.setItem('memRef','frame '+(i+1)+' locked');
-  }catch(e){status.textContent='Failed plainly frame '+(i+1)+': '+e.message;return;}
+  }catch(e){stat.textContent='Failed plainly frame '+(i+1)+': '+e.message;return;}
  }
- status.textContent='Done '+frames.length+' frames in '+Math.round((Date.now()-t0)/1000)+'s. Check: same person every frame?';
- let i=0;setInterval(()=>{if(frames.length)cv.getContext('2d').drawImage(frames[i++%frames.length],0,0,256,256)},42); // super fast timeline in order ~24fps
+ stat.textContent='Done '+frames.length+' frames in '+Math.round((Date.now()-t0)/1000)+'s. Check: same person every frame?';
+ let i=0;setInterval(()=>{if(frames.length)ctx.drawImage(frames[i++%frames.length],0,0,256,256)},42); // super fast timeline in order ~24fps
 };
 exp.onclick=()=>{
  const rec=new MediaRecorder(cv.captureStream(4),{mimeType:'video/webm'}),ch=[];
